@@ -45,6 +45,16 @@
   const fmtSize = n => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' Ko' : (n / 1048576).toFixed(1).replace('.', ',') + ' Mo');
   const nomComplet = a => a.nom.toUpperCase() + ' ' + a.prenom;
 
+  function safeGetStorage(store, k) {
+    try { return store.getItem(k); } catch (e) { return null; }
+  }
+  function safeSetStorage(store, k, v) {
+    try { store.setItem(k, v); return true; } catch (e) { return false; }
+  }
+  function safeRemoveStorage(store, k) {
+    try { store.removeItem(k); } catch (e) { /* ignoré */ }
+  }
+
   function periode(d) {
     if (!d.fin) return 'depuis le ' + fmtD(d.debut) + ' (fin inconnue)';
     if (d.fin === d.debut) return 'le ' + fmtD(d.debut);
@@ -56,12 +66,15 @@
   let toastT;
   function toast(msg) {
     const t = $('#toast');
+    if (!t) return;
     t.textContent = msg;
     clearTimeout(toastT);
     toastT = setTimeout(() => { t.textContent = ''; }, 8000);
   }
 
   /* ===================== Données (départ à zéro) ===================== */
+  let memState = null;
+
   function seed() {
     const agents = [
       { id: 'a1', login: 'lea.bernard', password: DEMO_PASS, prenom: 'Léa', nom: 'Bernard', service: 'Atelier', responsable: 'Hélène Vasseur', email: 'lea.bernard@demo-sante-caps.fr' },
@@ -83,7 +96,6 @@
   function sanitizeDossier(d) {
     if (!d || typeof d !== 'object') return null;
     const fichier = d.fichier && d.fichier.name ? d.fichier : null;
-    // Aucun dossier "validé" sans justificatif réel associé
     if (!fichier && d.statut === 'valide') return null;
     return d;
   }
@@ -118,19 +130,25 @@
 
   function load() {
     try {
-      const raw = JSON.parse(localStorage.getItem(KEY));
-      const normState = normalizeState(raw);
-      if (normState) {
-        persist(normState);
-        return normState;
+      const str = safeGetStorage(window.localStorage, KEY);
+      if (str) {
+        const normState = normalizeState(JSON.parse(str));
+        if (normState) {
+          memState = normState;
+          persist(normState);
+          return normState;
+        }
       }
     } catch (e) { /* on repart d'un état vierge */ }
     const s = seed();
+    memState = s;
     persist(s);
     return s;
   }
   function persist(s) {
-    try { localStorage.setItem(KEY, JSON.stringify(s || state)); return true; } catch (e) { return false; }
+    const target = s || state;
+    memState = target;
+    return safeSetStorage(window.localStorage, KEY, JSON.stringify(target));
   }
 
   let state = load();
@@ -145,6 +163,7 @@
     db: null,
     open() {
       if (this.db) return Promise.resolve(this.db);
+      if (!('indexedDB' in window)) return Promise.reject(new Error('no idb'));
       return new Promise((res, rej) => {
         const r = indexedDB.open('santecaps_files', 1);
         r.onupgradeneeded = () => r.result.createObjectStore('files');
@@ -200,33 +219,39 @@
 
   /* ===================== Préférences d'affichage ===================== */
   let prefs = { size: '1', contrast: 'off', readable: 'off', motion: 'off' };
-  try { Object.assign(prefs, JSON.parse(localStorage.getItem(PKEY)) || {}); } catch (e) { /* valeurs par défaut */ }
+  try { Object.assign(prefs, JSON.parse(safeGetStorage(window.localStorage, PKEY)) || {}); } catch (e) { /* valeurs par défaut */ }
   function applyPrefs() {
     const h = document.documentElement;
     h.dataset.size = prefs.size; h.dataset.contrast = prefs.contrast;
     h.dataset.readable = prefs.readable; h.dataset.motion = prefs.motion;
     $$('[data-action="pref-size"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === prefs.size)));
     $$('[data-action="pref-toggle"]').forEach(b => b.setAttribute('aria-pressed', String(prefs[b.dataset.key] === 'on')));
-    try { localStorage.setItem(PKEY, JSON.stringify(prefs)); } catch (e) { /* ignoré */ }
+    safeSetStorage(window.localStorage, PKEY, JSON.stringify(prefs));
   }
 
   /* ===================== Session simulée ===================== */
   let memSession = null;
   function getSession() {
-    try { const s = sessionStorage.getItem(SKEY); return s ? JSON.parse(s) : memSession; } catch (e) { return memSession; }
+    try {
+      const s = safeGetStorage(window.sessionStorage, SKEY);
+      return s ? JSON.parse(s) : memSession;
+    } catch (e) { return memSession; }
   }
   function setSession(s) {
     memSession = s;
-    try { s ? sessionStorage.setItem(SKEY, JSON.stringify(s)) : sessionStorage.removeItem(SKEY); } catch (e) { /* ignoré */ }
+    if (s) safeSetStorage(window.sessionStorage, SKEY, JSON.stringify(s));
+    else safeRemoveStorage(window.sessionStorage, SKEY);
   }
   function go(h) { if (location.hash === h) render(); else location.hash = h; }
 
   /* ===================== En-tête ===================== */
   function renderHeader() {
+    const hdr = $('#site-header');
+    if (!hdr) return;
     const s = getSession();
     const a = s && s.role === 'agent' ? agentOf(s.agentId) : null;
     const home = s ? (s.role === 'agent' ? '#/agent' : '#/gestion') : '#/';
-    $('#site-header').innerHTML =
+    hdr.innerHTML =
       '<div class="header-inner">' +
       '<a class="brand" href="' + home + '"><img data-logo src="logo_caps.png" alt="" class="logo-sm"><span class="brand-name">Santé CAPS</span><span class="sr-only"> : accueil</span></a>' +
       (s ? '<div class="who"><span class="who-name">' + (a ? esc(a.prenom + ' ' + a.nom) : esc(state.gestionnaire.label)) + '</span>' +
@@ -782,21 +807,34 @@
   const dlg = $('#dlg');
   function openDialog(html, trigger) {
     lastTriggerEl = trigger || document.activeElement;
+    if (!dlg) return;
     dlg.innerHTML = html;
-    if (!dlg.open) dlg.showModal();
+    if (typeof dlg.showModal === 'function') {
+      if (!dlg.open) dlg.showModal();
+    } else {
+      dlg.setAttribute('open', '');
+    }
   }
   function closeDialog() {
-    if (dlg.open) dlg.close();
-  }
-  dlg.addEventListener('close', () => {
-    dlgUrls.splice(0).forEach(u => URL.revokeObjectURL(u));
-    dlg.innerHTML = '';
-    if (lastTriggerEl && lastTriggerEl.isConnected && typeof lastTriggerEl.focus === 'function') {
-      lastTriggerEl.focus();
+    if (!dlg) return;
+    if (typeof dlg.close === 'function') {
+      if (dlg.open) dlg.close();
+    } else {
+      dlg.removeAttribute('open');
+      dlg.dispatchEvent(new Event('close'));
     }
-    lastTriggerEl = null;
-  });
-  dlg.addEventListener('click', e => { if (e.target === dlg) closeDialog(); });
+  }
+  if (dlg) {
+    dlg.addEventListener('close', () => {
+      dlgUrls.splice(0).forEach(u => URL.revokeObjectURL(u));
+      dlg.innerHTML = '';
+      if (lastTriggerEl && lastTriggerEl.isConnected && typeof lastTriggerEl.focus === 'function') {
+        lastTriggerEl.focus();
+      }
+      lastTriggerEl = null;
+    });
+    dlg.addEventListener('click', e => { if (e.target === dlg) closeDialog(); });
+  }
 
   async function fillPreview(d, box, bucket) {
     if (!box) return;
@@ -886,6 +924,8 @@
   }
 
   function render() {
+    const appEl = $('#app');
+    if (!appEl) return;
     stopDictate();
     viewUrls.splice(0).forEach(u => URL.revokeObjectURL(u));
     const p = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -908,7 +948,7 @@
       else if (p[1] === 'dossier') v = viewGestionDossier(p[2]);
     }
     if (!v) v = view404();
-    $('#app').innerHTML = v.html;
+    appEl.innerHTML = v.html;
     renderHeader();
     document.title = v.title + ' · Santé CAPS (démo)';
     const h = $('#page-title');
@@ -1030,11 +1070,9 @@
           '<div class="btn-row"><button type="button" class="btn btn-primary" data-action="confirm-reset">Oui, réinitialiser à zéro</button><button type="button" class="btn btn-secondary" data-action="close-dialog">Annuler</button></div></div>', t);
         break;
       case 'confirm-reset':
-        try {
-          localStorage.removeItem(KEY);
-          localStorage.removeItem('santecaps_demo_v2');
-          localStorage.removeItem('santecaps_demo_v1');
-        } catch (er) { /* ignoré */ }
+        safeRemoveStorage(window.localStorage, KEY);
+        safeRemoveStorage(window.localStorage, 'santecaps_demo_v2');
+        safeRemoveStorage(window.localStorage, 'santecaps_demo_v1');
         memFiles.clear();
         try { await idb.clear(); } catch (er) { /* ignoré */ }
         clearWizUrl();
