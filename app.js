@@ -33,13 +33,20 @@
   const $ = (s, r) => (r \vert{}\vert{} document).querySelector(s); const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
   function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>')
-      .replace(/"/g, '"')
-      .replace(/\x27/g, ''');
+  const str = s == null ? '' : String(s);
+  let out = '';
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charAt(i);
+    const code = str.charCodeAt(i);
+    if (code === 38) out += '&';
+    else if (code === 60) out += '<';
+    else if (code === 62) out += '>';
+    else if (code === 34) out += '"';
+    else if (code === 39) out += ''';
+    else out += ch;
   }
+  return out;
+}
 
   const pad = n => String(n).padStart(2, '0');
   const toISO = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
