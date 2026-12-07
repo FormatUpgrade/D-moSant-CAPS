@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr" data-size="1" data-contrast="off" data-readable="off" data-motion="off">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Santé CAPS (démo)</title>
+  <meta name="description" content="Démonstration fictive d'une plateforme de dépôt de justificatifs d'absence.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="logo_caps.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Aller au contenu principal</a>
+
+  <div class="banner" role="note">
+    <strong>Démo fictive, non officielle.</strong>
+    Aucune donnée n’est envoyée. Tous les noms, identifiants et documents sont inventés.
+  </div>
+
+  <details class="a11y-bar">
+    <summary>Affichage et lecture</summary>
+    <div class="a11y-panel">
+      <div class="a11y-group" role="group" aria-labelledby="lbl-size">
+        <span id="lbl-size">Taille du texte</span>
+        <button type="button" class="btn btn-secondary btn-small" data-action="pref-size" data-val="1" aria-pressed="true" aria-label="Texte normal">A</button>
+        <button type="button" class="btn btn-secondary btn-small" data-action="pref-size" data-val="2" aria-pressed="false" aria-label="Texte grand">A+</button>
+        <button type="button" class="btn btn-secondary btn-small" data-action="pref-size" data-val="3" aria-pressed="false" aria-label="Texte très grand">A++</button>
+      </div>
+      <button type="button" class="btn btn-secondary btn-small" data-action="pref-toggle" data-key="contrast" aria-pressed="false">Contraste renforcé</button>
+      <button type="button" class="btn btn-secondary btn-small" data-action="pref-toggle" data-key="readable" aria-pressed="false">Lecture facilitée</button>
+      <button type="button" class="btn btn-secondary btn-small" data-action="pref-toggle" data-key="motion" aria-pressed="false">Réduire les animations</button>
+    </div>
+  </details>
+
+  <header class="site-header" id="site-header"></header>
+
+  <main id="main" tabindex="-1">
+    <div id="app" class="container">
+      <noscript><p class="card">Cette démo a besoin de JavaScript pour fonctionner.</p></noscript>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Démonstration fictive de « Santé CAPS ». Les données restent dans votre navigateur et ne sont jamais envoyées.</p>
+      <p class="small">Le logo appartient à son titulaire et n’est utilisé ici qu’à titre d’illustration.</p>
+      <p><button type="button" class="link-btn" data-action="reset-demo">Réinitialiser la démo</button></p>
+    </div>
+  </footer>
+
+  <dialog id="dlg" aria-labelledby="dlg-title"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
